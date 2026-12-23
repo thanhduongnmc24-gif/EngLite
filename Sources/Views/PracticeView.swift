@@ -846,6 +846,7 @@ struct DictationSubView: View {
                     .cornerRadius(18)
 
                     TextField("Gõ từ tiếng Anh bạn nghe được...", text: $typedAnswer)
+                        .submitLabel(.done)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled(true)
                         .padding(14)
@@ -901,6 +902,7 @@ struct DictationSubView: View {
             }
             .padding()
         }
+        .scrollDismissesKeyboard(.interactively)
         .onAppear {
             if currentWord == nil {
                 nextWord()

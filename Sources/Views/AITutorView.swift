@@ -1,10 +1,13 @@
 import SwiftUI
 
 struct AITutorView: View {
+    var onBackToHome: (() -> Void)? = nil
+
     @EnvironmentObject private var appVM: AppViewModel
     @EnvironmentObject private var speechService: SpeechService
     @EnvironmentObject private var recognizer: SpeechRecognitionService
 
+    @FocusState private var isInputFocused: Bool
     @State private var selectedScenario: RoleplayScenario = BuiltInData.roleplayScenarios[0]
     @State private var messages: [AIChatMessage] = []
     @State private var inputText: String = ""
@@ -60,6 +63,11 @@ struct AITutorView: View {
                         }
                         .padding()
                     }
+                    .scrollDismissesKeyboard(.interactively)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        dismissKeyboard()
+                    }
                     .onChange(of: messages.count) { _ in
                         if let lastId = messages.last?.id {
                             withAnimation {
@@ -76,11 +84,37 @@ struct AITutorView: View {
             .navigationTitle("Gia sư Gemini AI")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button {
+                        if isInputFocused {
+                            dismissKeyboard()
+                        } else {
+                            onBackToHome?()
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: isInputFocused ? "keyboard.chevron.compact.down" : "chevron.left")
+                                .font(.body.weight(.semibold))
+                            Text(isInputFocused ? "Ẩn phím" : "Quay lại")
+                                .font(.subheadline.weight(.medium))
+                        }
+                    }
+                }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
+                        dismissKeyboard()
                         startScenario(selectedScenario)
                     } label: {
                         Image(systemName: "arrow.counterclockwise")
+                    }
+                }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button {
+                        dismissKeyboard()
+                    } label: {
+                        Label("Ẩn bàn phím", systemImage: "keyboard.chevron.compact.down")
+                            .font(.subheadline.weight(.semibold))
                     }
                 }
             }
@@ -158,7 +192,21 @@ struct AITutorView: View {
 
     private var inputBar: some View {
         HStack(spacing: 8) {
+            if isInputFocused {
+                Button {
+                    dismissKeyboard()
+                } label: {
+                    Image(systemName: "keyboard.chevron.compact.down")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundColor(.secondary)
+                        .frame(width: 32, height: 32)
+                        .background(Color(.secondarySystemGroupedBackground))
+                        .clipShape(Circle())
+                }
+            }
+
             Button {
+                dismissKeyboard()
                 if recognizer.isRecording {
                     recognizer.stopRecording()
                 } else {
@@ -172,6 +220,7 @@ struct AITutorView: View {
             }
 
             TextField(recognizer.isRecording ? "Đang nghe bạn nói tiếng Anh..." : "Nhập hoặc nói tiếng Anh...", text: $inputText, axis: .vertical)
+                .focused($isInputFocused)
                 .lineLimit(1...4)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
@@ -206,6 +255,7 @@ struct AITutorView: View {
         let trimmed = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
 
+        dismissKeyboard()
         recognizer.stopRecording()
         let apiKey = appVM.currentGeminiKey()
         guard !apiKey.isEmpty else {
@@ -241,5 +291,10 @@ struct AITutorView: View {
             }
             isSending = false
         }
+    }
+
+    private func dismissKeyboard() {
+        isInputFocused = false
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 }

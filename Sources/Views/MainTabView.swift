@@ -3,30 +3,36 @@ import SwiftUI
 struct MainTabView: View {
     @EnvironmentObject private var appVM: AppViewModel
     @EnvironmentObject private var speechService: SpeechService
+    @State private var selectedTab: Int = 0
 
     var body: some View {
-        TabView {
+        TabView(selection: $selectedTab) {
             VocabHomeView()
+                .tag(0)
                 .tabItem {
                     Label("Từ vựng", systemImage: "book.closed.fill")
                 }
 
             PracticeView()
+                .tag(1)
                 .tabItem {
                     Label("Luyện nói", systemImage: "mic.fill")
                 }
 
             ConversationView()
+                .tag(2)
                 .tabItem {
                     Label("Giao tiếp", systemImage: "bubble.left.and.text.bubble.right.fill")
                 }
 
-            AITutorView()
+            AITutorView(onBackToHome: { selectedTab = 0 })
+                .tag(3)
                 .tabItem {
                     Label("Gia sư AI", systemImage: "sparkles")
                 }
 
             SettingsProgressView()
+                .tag(4)
                 .tabItem {
                     Label("Cá nhân", systemImage: "person.crop.circle.fill")
                 }

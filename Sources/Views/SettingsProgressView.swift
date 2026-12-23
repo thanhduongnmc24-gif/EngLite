@@ -216,6 +216,7 @@ struct SettingsProgressView: View {
                     }
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Cá nhân & Cài đặt")
             .onAppear {
                 apiKeyInput = appVM.currentGeminiKey()
