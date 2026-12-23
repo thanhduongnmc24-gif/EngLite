@@ -59,7 +59,11 @@ final class AppViewModel: ObservableObject {
         self.srsRecords = data.srsRecords
         self.favoriteWordIds = data.favoriteWordIds
         self.customWords = data.customWords
-        self.settings = data.settings
+        var loadedSettings = data.settings
+        if loadedSettings.geminiModel.hasPrefix("gemini-2.") || loadedSettings.geminiModel.isEmpty {
+            loadedSettings.geminiModel = "gemini-3.8-flash"
+        }
+        self.settings = loadedSettings
         self.stats = data.stats
         self.hasGeminiKey = (KeychainHelper.loadGeminiKey() != nil)
         normalizeDailyStatsIfNeeded()

@@ -399,6 +399,9 @@ struct FlashcardStudyView: View {
     @State private var hasLoadedDeck: Bool = false
     @State private var currentIndex: Int = 0
     @State private var isFlipped: Bool = false
+    @State private var dragOffset: CGFloat = 0
+    @State private var swipeNotice: String? = nil
+    @State private var requeuedWordIds: Set<String> = []
     @State private var aiExplanation: String? = nil
     @State private var isLoadingAI: Bool = false
     @State private var aiError: String? = nil
@@ -460,8 +463,61 @@ struct FlashcardStudyView: View {
                 .padding(.horizontal)
 
             ScrollView {
-                VStack(spacing: 16) {
-                    flashcardCard(for: word)
+                VStack(spacing: 14) {
+                    if let notice = swipeNotice {
+                        Label(notice, systemImage: "arrow.triangle.2.circlepath")
+                            .font(.caption.weight(.semibold))
+                            .foregroundColor(.orange)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(Color.orange.opacity(0.14))
+                            .clipShape(Capsule())
+                    }
+
+                    ZStack(alignment: .top) {
+                        flashcardCard(for: word)
+                            .offset(x: dragOffset)
+                            .rotationEffect(.degrees(Double(dragOffset) / 24.0))
+                            .gesture(
+                                DragGesture(minimumDistance: 20)
+                                    .onChanged { value in
+                                        if abs(value.translation.width) > abs(value.translation.height) {
+                                            dragOffset = value.translation.width
+                                        }
+                                    }
+                                    .onEnded { value in
+                                        if abs(value.translation.width) > 85 && abs(value.translation.width) > abs(value.translation.height) {
+                                            let direction: CGFloat = value.translation.width < 0 ? -420 : 420
+                                            withAnimation(.easeOut(duration: 0.18)) {
+                                                dragOffset = direction
+                                            }
+                                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                                                swipeToNextAsNeedReview(word: word)
+                                            }
+                                        } else {
+                                            withAnimation(.spring()) {
+                                                dragOffset = 0
+                                            }
+                                        }
+                                    }
+                            )
+
+                        if abs(dragOffset) > 30 {
+                            Label("Vuốt qua → Cần học lại", systemImage: "arrow.uturn.left.circle.fill")
+                                .font(.caption.weight(.bold))
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 7)
+                                .background(Color.orange)
+                                .clipShape(Capsule())
+                                .padding(.top, 10)
+                        }
+                    }
+
+                    Text("Chạm thẻ để lật • Vuốt ngang để qua từ mới (tự đánh dấu cần học lại)")
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
+                        .multilineTextAlignment(.center)
 
                     if let aiExplanation = aiExplanation {
                         VStack(alignment: .leading, spacing: 8) {
@@ -611,7 +667,7 @@ struct FlashcardStudyView: View {
                 .tint(.purple)
                 .disabled(isLoadingAI)
             } else {
-                Text("Chạm nút bên dưới để xem nghĩa tiếng Việt")
+                Text("Chạm thẻ để lật xem nghĩa tiếng Việt")
                     .font(.caption)
                     .foregroundColor(.secondary)
                     .padding(.top, 16)
@@ -663,6 +719,25 @@ struct FlashcardStudyView: View {
         appVM.recordReview(wordId: word.id, grade: grade)
         aiExplanation = nil
         aiError = nil
+        swipeNotice = nil
+        dragOffset = 0
+        isFlipped = false
+        currentIndex += 1
+        if let next = currentWord {
+            speechService.speak(next.english, accent: appVM.settings.voiceAccent, rate: appVM.settings.speechRate)
+        }
+    }
+
+    private func swipeToNextAsNeedReview(word: VocabWord) {
+        appVM.recordReview(wordId: word.id, grade: .again)
+        if !requeuedWordIds.contains(word.id) {
+            requeuedWordIds.insert(word.id)
+            studyDeck.append(word)
+        }
+        swipeNotice = "Đã đánh dấu \"\(word.english)\" cần học lại"
+        aiExplanation = nil
+        aiError = nil
+        dragOffset = 0
         isFlipped = false
         currentIndex += 1
         if let next = currentWord {

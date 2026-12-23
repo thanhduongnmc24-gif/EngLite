@@ -179,7 +179,7 @@ struct AppSettings: Codable {
     var voiceAccent: VoiceAccent = .us
     var speechRate: Float = 0.48
     var autoSpeakAIReply: Bool = true
-    var geminiModel: String = "gemini-2.5-flash"
+    var geminiModel: String = "gemini-3.8-flash"
 
     var notificationsEnabled: Bool = false
     var notificationsPerDay: Int = 4

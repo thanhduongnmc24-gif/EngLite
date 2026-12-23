@@ -165,7 +165,7 @@ final class GeminiService {
         let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty else { throw GeminiError.missingAPIKey }
 
-        let safeModel = model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "gemini-2.5-flash" : model.trimmingCharacters(in: .whitespacesAndNewlines)
+        let safeModel = model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "gemini-3.8-flash" : model.trimmingCharacters(in: .whitespacesAndNewlines)
         let urlString = "https://generativelanguage.googleapis.com/v1beta/models/\(safeModel):generateContent?key=\(key)"
         guard let url = URL(string: urlString) else { throw GeminiError.invalidURL }
 

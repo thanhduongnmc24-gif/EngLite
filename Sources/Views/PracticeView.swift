@@ -3,9 +3,21 @@ import SwiftUI
 enum PracticeMode: String, CaseIterable, Identifiable {
     case speaking = "Luyện nói"
     case quiz = "Trắc nghiệm"
+    case matching = "Ghép cặp"
+    case fillBlank = "Điền vào câu"
     case dictation = "Nghe & gõ"
 
     var id: String { rawValue }
+
+    var icon: String {
+        switch self {
+        case .speaking: return "mic.fill"
+        case .quiz: return "checklist"
+        case .matching: return "square.grid.2x2.fill"
+        case .fillBlank: return "text.insert"
+        case .dictation: return "ear.and.waveform"
+        }
+    }
 }
 
 struct PracticeView: View {
@@ -13,20 +25,40 @@ struct PracticeView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 12) {
-                Picker("Chế độ luyện tập", selection: $selectedMode) {
-                    ForEach(PracticeMode.allCases) { mode in
-                        Text(mode.rawValue).tag(mode)
+            VStack(spacing: 10) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(PracticeMode.allCases) { mode in
+                            let isSelected = (mode == selectedMode)
+                            Button {
+                                withAnimation(.easeInOut(duration: 0.15)) {
+                                    selectedMode = mode
+                                }
+                            } label: {
+                                Label(mode.rawValue, systemImage: mode.icon)
+                                    .font(.subheadline.weight(.semibold))
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 8)
+                                    .background(isSelected ? Color.indigo : Color(.secondarySystemGroupedBackground))
+                                    .foregroundColor(isSelected ? .white : .primary)
+                                    .clipShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
+                    .padding(.horizontal)
+                    .padding(.top, 4)
                 }
-                .pickerStyle(.segmented)
-                .padding(.horizontal)
 
                 switch selectedMode {
                 case .speaking:
                     SpeakingPracticeSubView()
                 case .quiz:
                     VocabQuizSubView()
+                case .matching:
+                    MatchingGameSubView()
+                case .fillBlank:
+                    FillBlankSubView()
                 case .dictation:
                     DictationSubView()
                 }
@@ -148,7 +180,6 @@ struct SpeakingPracticeSubView: View {
                 .background(Color(.secondarySystemGroupedBackground))
                 .cornerRadius(18)
 
-                // Microphone Button
                 VStack(spacing: 10) {
                     Button {
                         toggleMic()
@@ -421,13 +452,347 @@ struct VocabQuizSubView: View {
     private func loadNextQuestion() {
         let pool = appVM.allWords
         guard pool.count >= 4, let target = pool.randomElement() else { return }
-        var distractors = pool.filter { $0.id != target.id }.shuffled().prefix(3)
+        let distractors = pool.filter { $0.id != target.id }.shuffled().prefix(3)
         var all = Array(distractors)
         all.append(target)
         currentWord = target
         options = all.shuffled()
         selectedId = nil
         speechService.speak(target.english, accent: appVM.settings.voiceAccent, rate: appVM.settings.speechRate)
+    }
+}
+
+struct MatchingGameSubView: View {
+    @EnvironmentObject private var appVM: AppViewModel
+    @EnvironmentObject private var speechService: SpeechService
+
+    @State private var leftWords: [VocabWord] = []
+    @State private var rightWords: [VocabWord] = []
+    @State private var selectedLeftId: String? = nil
+    @State private var selectedRightId: String? = nil
+    @State private var matchedIds: Set<String> = []
+    @State private var wrongPair: (String, String)? = nil
+    @State private var roundsCompleted: Int = 0
+    @State private var mistakesInRound: Int = 0
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                HStack {
+                    Label("Vòng xong: \(roundsCompleted)", systemImage: "star.circle.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(.indigo)
+                    Spacer()
+                    Button("Đổi bộ 5 từ") {
+                        startNewRound()
+                    }
+                    .font(.subheadline)
+                }
+
+                Text("Chạm 1 từ tiếng Anh bên trái và nghĩa tương ứng bên phải để ghép cặp:")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                HStack(alignment: .top, spacing: 10) {
+                    VStack(spacing: 10) {
+                        ForEach(leftWords) { word in
+                            let isMatched = matchedIds.contains(word.id)
+                            let isSelected = selectedLeftId == word.id
+                            let isWrong = wrongPair?.0 == word.id
+
+                            Button {
+                                guard !isMatched else { return }
+                                selectedLeftId = word.id
+                                speechService.speak(word.english, accent: appVM.settings.voiceAccent, rate: appVM.settings.speechRate)
+                                checkMatchIfReady()
+                            } label: {
+                                VStack(spacing: 2) {
+                                    Text(word.english)
+                                        .font(.subheadline.weight(.bold))
+                                        .multilineTextAlignment(.center)
+                                    Text(word.ipa)
+                                        .font(.caption2)
+                                        .foregroundColor(.secondary)
+                                }
+                                .padding(10)
+                                .frame(maxWidth: .infinity, minHeight: 58)
+                                .background(cardBackground(isMatched: isMatched, isSelected: isSelected, isWrong: isWrong))
+                                .foregroundColor(isMatched ? .green : .primary)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 12)
+                                        .stroke(borderColor(isMatched: isMatched, isSelected: isSelected, isWrong: isWrong), lineWidth: 1.5)
+                                )
+                                .cornerRadius(12)
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(isMatched)
+                        }
+                    }
+
+                    VStack(spacing: 10) {
+                        ForEach(rightWords) { word in
+                            let isMatched = matchedIds.contains(word.id)
+                            let isSelected = selectedRightId == word.id
+                            let isWrong = wrongPair?.1 == word.id
+
+                            Button {
+                                guard !isMatched else { return }
+                                selectedRightId = word.id
+                                checkMatchIfReady()
+                            } label: {
+                                Text(word.vietnamese)
+                                    .font(.subheadline.weight(.medium))
+                                    .multilineTextAlignment(.center)
+                                    .padding(10)
+                                    .frame(maxWidth: .infinity, minHeight: 58)
+                                    .background(cardBackground(isMatched: isMatched, isSelected: isSelected, isWrong: isWrong))
+                                    .foregroundColor(isMatched ? .green : .primary)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 12)
+                                            .stroke(borderColor(isMatched: isMatched, isSelected: isSelected, isWrong: isWrong), lineWidth: 1.5)
+                                    )
+                                    .cornerRadius(12)
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(isMatched)
+                        }
+                    }
+                }
+
+                if !leftWords.isEmpty && matchedIds.count == leftWords.count {
+                    VStack(spacing: 10) {
+                        Label(
+                            mistakesInRound == 0 ? "Hoàn hảo! Không sai cặp nào!" : "Hoàn thành vòng ghép cặp!",
+                            systemImage: "checkmark.seal.fill"
+                        )
+                        .font(.headline)
+                        .foregroundColor(.green)
+
+                        Button {
+                            roundsCompleted += 1
+                            startNewRound()
+                        } label: {
+                            Text("Chơi vòng tiếp theo")
+                                .font(.headline)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                    .padding()
+                    .background(Color.green.opacity(0.1))
+                    .cornerRadius(14)
+                }
+            }
+            .padding()
+        }
+        .onAppear {
+            if leftWords.isEmpty {
+                startNewRound()
+            }
+        }
+    }
+
+    private func startNewRound() {
+        let picked = Array(appVM.allWords.shuffled().prefix(5))
+        leftWords = picked
+        rightWords = picked.shuffled()
+        selectedLeftId = nil
+        selectedRightId = nil
+        matchedIds = []
+        wrongPair = nil
+        mistakesInRound = 0
+    }
+
+    private func checkMatchIfReady() {
+        guard let left = selectedLeftId, let right = selectedRightId else { return }
+        if left == right {
+            matchedIds.insert(left)
+            appVM.recordReview(wordId: left, grade: .good)
+            selectedLeftId = nil
+            selectedRightId = nil
+            wrongPair = nil
+        } else {
+            mistakesInRound += 1
+            wrongPair = (left, right)
+            appVM.recordReview(wordId: left, grade: .again)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
+                wrongPair = nil
+                selectedLeftId = nil
+                selectedRightId = nil
+            }
+        }
+    }
+
+    private func cardBackground(isMatched: Bool, isSelected: Bool, isWrong: Bool) -> Color {
+        if isWrong { return Color.red.opacity(0.18) }
+        if isMatched { return Color.green.opacity(0.14) }
+        if isSelected { return Color.indigo.opacity(0.16) }
+        return Color(.secondarySystemGroupedBackground)
+    }
+
+    private func borderColor(isMatched: Bool, isSelected: Bool, isWrong: Bool) -> Color {
+        if isWrong { return .red }
+        if isMatched { return .green }
+        if isSelected { return .indigo }
+        return .clear
+    }
+}
+
+struct FillBlankSubView: View {
+    @EnvironmentObject private var appVM: AppViewModel
+    @EnvironmentObject private var speechService: SpeechService
+
+    @State private var currentWord: VocabWord? = nil
+    @State private var maskedSentence: String = ""
+    @State private var options: [VocabWord] = []
+    @State private var selectedId: String? = nil
+    @State private var score: Int = 0
+    @State private var total: Int = 0
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 18) {
+                HStack {
+                    Label("Đúng: \(score)/\(total)", systemImage: "checkmark.circle.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(.green)
+                    Spacer()
+                    Button("Câu khác") {
+                        loadNextSentence()
+                    }
+                    .font(.subheadline)
+                }
+
+                if let word = currentWord {
+                    VStack(spacing: 12) {
+                        Text("Chọn từ đúng để điền vào chỗ trống:")
+                            .font(.caption.weight(.semibold))
+                            .foregroundColor(.secondary)
+
+                        Text(selectedId == nil ? maskedSentence : word.exampleEn)
+                            .font(.title3.bold())
+                            .multilineTextAlignment(.center)
+                            .foregroundColor(selectedId == nil ? .primary : .indigo)
+
+                        Text(word.exampleVi)
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                            .multilineTextAlignment(.center)
+
+                        if selectedId != nil {
+                            Button {
+                                speechService.speak(word.exampleEn, accent: appVM.settings.voiceAccent, rate: appVM.settings.speechRate)
+                            } label: {
+                                Label("Nghe cả câu hoàn chỉnh", systemImage: "speaker.wave.2.fill")
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                    }
+                    .padding(20)
+                    .frame(maxWidth: .infinity)
+                    .background(Color(.secondarySystemGroupedBackground))
+                    .cornerRadius(18)
+
+                    VStack(spacing: 10) {
+                        ForEach(options) { option in
+                            Button {
+                                guard selectedId == nil else { return }
+                                selectedId = option.id
+                                total += 1
+                                if option.id == word.id {
+                                    score += 1
+                                    appVM.recordReview(wordId: word.id, grade: .good)
+                                } else {
+                                    appVM.recordReview(wordId: word.id, grade: .again)
+                                }
+                                speechService.speak(word.exampleEn, accent: appVM.settings.voiceAccent, rate: appVM.settings.speechRate)
+                            } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(option.english)
+                                            .font(.headline)
+                                        if selectedId != nil {
+                                            Text("\(option.ipa) • \(option.vietnamese)")
+                                                .font(.caption)
+                                                .foregroundColor(.secondary)
+                                        }
+                                    }
+                                    Spacer()
+                                    if let sel = selectedId {
+                                        if option.id == word.id {
+                                            Image(systemName: "checkmark.circle.fill").foregroundColor(.green)
+                                        } else if option.id == sel {
+                                            Image(systemName: "xmark.circle.fill").foregroundColor(.red)
+                                        }
+                                    }
+                                }
+                                .padding(14)
+                                .frame(maxWidth: .infinity)
+                                .background(choiceBackground(option: option, correct: word))
+                                .foregroundColor(.primary)
+                                .cornerRadius(14)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                    if selectedId != nil {
+                        Button {
+                            loadNextSentence()
+                        } label: {
+                            Text("Câu tiếp theo")
+                                .font(.headline)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                }
+            }
+            .padding()
+        }
+        .onAppear {
+            if currentWord == nil {
+                loadNextSentence()
+            }
+        }
+    }
+
+    private func choiceBackground(option: VocabWord, correct: VocabWord) -> Color {
+        guard let sel = selectedId else {
+            return Color(.secondarySystemGroupedBackground)
+        }
+        if option.id == correct.id {
+            return Color.green.opacity(0.18)
+        }
+        if option.id == sel {
+            return Color.red.opacity(0.18)
+        }
+        return Color(.secondarySystemGroupedBackground)
+    }
+
+    private func loadNextSentence() {
+        let candidates = appVM.allWords.filter { word in
+            word.exampleEn.range(of: word.english, options: .caseInsensitive) != nil
+        }
+        let pool = candidates.isEmpty ? appVM.allWords : candidates
+        guard pool.count >= 4, let target = pool.randomElement() else { return }
+
+        if let range = target.exampleEn.range(of: target.english, options: .caseInsensitive) {
+            maskedSentence = target.exampleEn.replacingCharacters(in: range, with: "________")
+        } else {
+            maskedSentence = "________ — \(target.exampleEn)"
+        }
+
+        let distractors = appVM.allWords.filter { $0.id != target.id }.shuffled().prefix(3)
+        var all = Array(distractors)
+        all.append(target)
+        currentWord = target
+        options = all.shuffled()
+        selectedId = nil
     }
 }
 
