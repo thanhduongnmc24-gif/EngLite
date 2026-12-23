@@ -2,7 +2,6 @@ import SwiftUI
 
 struct VocabHomeView: View {
     @EnvironmentObject private var appVM: AppViewModel
-    @EnvironmentObject private var speechService: SpeechService
 
     @State private var searchText: String = ""
     @State private var showAddWordSheet: Bool = false
@@ -87,7 +86,9 @@ struct VocabHomeView: View {
             NavigationLink {
                 FlashcardStudyView(
                     title: "Ôn tập cần học",
-                    words: Array(appVM.dueWords.shuffled().prefix(15))
+                    words: appVM.dueWords,
+                    shuffleOnStart: true,
+                    maxCount: 15
                 )
             } label: {
                 HStack {
@@ -387,11 +388,15 @@ struct TopicWordListView: View {
 struct FlashcardStudyView: View {
     let title: String
     let words: [VocabWord]
+    var shuffleOnStart: Bool = false
+    var maxCount: Int? = nil
 
     @EnvironmentObject private var appVM: AppViewModel
     @EnvironmentObject private var speechService: SpeechService
     @Environment(\.dismiss) private var dismiss
 
+    @State private var studyDeck: [VocabWord] = []
+    @State private var hasLoadedDeck: Bool = false
     @State private var currentIndex: Int = 0
     @State private var isFlipped: Bool = false
     @State private var aiExplanation: String? = nil
@@ -399,15 +404,15 @@ struct FlashcardStudyView: View {
     @State private var aiError: String? = nil
 
     var currentWord: VocabWord? {
-        guard currentIndex < words.count else { return nil }
-        return words[currentIndex]
+        guard currentIndex < studyDeck.count else { return nil }
+        return studyDeck[currentIndex]
     }
 
     var body: some View {
         VStack(spacing: 16) {
             if let word = currentWord {
                 HStack {
-                    Text("Thẻ \(currentIndex + 1) / \(words.count)")
+                    Text("Thẻ \(currentIndex + 1) / \(studyDeck.count)")
                         .font(.subheadline.weight(.semibold))
                         .foregroundColor(.secondary)
                     Spacer()
@@ -421,7 +426,7 @@ struct FlashcardStudyView: View {
                 }
                 .padding(.horizontal)
 
-                ProgressView(value: Double(currentIndex + 1), total: Double(max(1, words.count)))
+                ProgressView(value: Double(currentIndex + 1), total: Double(max(1, studyDeck.count)))
                     .tint(.indigo)
                     .padding(.horizontal)
 
@@ -494,14 +499,25 @@ struct FlashcardStudyView: View {
                     .padding(.horizontal)
                     .padding(.bottom, 8)
                 }
-            } else {
+            } else if hasLoadedDeck {
                 completedView
+            } else {
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
-            if let word = currentWord {
+            guard !hasLoadedDeck else { return }
+            hasLoadedDeck = true
+            let base = shuffleOnStart ? words.shuffled() : words
+            if let limit = maxCount {
+                studyDeck = Array(base.prefix(limit))
+            } else {
+                studyDeck = base
+            }
+            if let word = studyDeck.first {
                 speechService.speak(word.english, accent: appVM.settings.voiceAccent, rate: appVM.settings.speechRate)
             }
         }
@@ -608,7 +624,7 @@ struct FlashcardStudyView: View {
                 .foregroundColor(.green)
             Text("Hoàn thành phiên học!")
                 .font(.title2.bold())
-            Text("Bạn đã ôn xong \(words.count) từ vựng. Hãy duy trì thói quen mỗi ngày nhé!")
+            Text("Bạn đã ôn xong \(studyDeck.count) từ vựng. Hãy duy trì thói quen mỗi ngày nhé!")
                 .font(.subheadline)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
