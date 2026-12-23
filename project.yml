@@ -1,0 +1,38 @@
+name: EngLite
+options:
+  bundleIdPrefix: com.thanhduong
+  deploymentTarget:
+    iOS: "16.0"
+  xcodeVersion: "16.0"
+
+targets:
+  EngLite:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: Sources
+      - path: Assets.xcassets
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: EngLite
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIBackgroundModes:
+          - audio
+        NSMicrophoneUsageDescription: "EngLite cần quyền sử dụng micro để giúp bạn luyện nói tiếng Anh và trò chuyện với gia sư AI."
+        NSSpeechRecognitionUsageDescription: "EngLite cần quyền nhận diện giọng nói để chấm phát âm và chuyển giọng nói tiếng Anh thành văn bản."
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.thanhduong.englite
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.9"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: YES
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
