@@ -409,96 +409,9 @@ struct FlashcardStudyView: View {
     }
 
     var body: some View {
-        VStack(spacing: 16) {
+        Group {
             if let word = currentWord {
-                HStack {
-                    Text("Thẻ \(currentIndex + 1) / \(studyDeck.count)")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundColor(.secondary)
-                    Spacer()
-                    Button {
-                        appVM.toggleFavorite(word.id)
-                    } label: {
-                        Image(systemName: appVM.favoriteWordIds.contains(word.id) ? "star.fill" : "star")
-                            .foregroundColor(.orange)
-                            .font(.title3)
-                    }
-                }
-                .padding(.horizontal)
-
-                ProgressView(value: Double(currentIndex + 1), total: Double(max(1, studyDeck.count)))
-                    .tint(.indigo)
-                    .padding(.horizontal)
-
-                ScrollView {
-                    VStack(spacing: 16) {
-                        flashcardCard(for: word)
-
-                        if let aiExplanation = aiExplanation {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Label("Giải thích từ Gemini AI", systemImage: "sparkles")
-                                    .font(.subheadline.weight(.bold))
-                                    .foregroundColor(.purple)
-                                Text(aiExplanation)
-                                    .font(.subheadline)
-                            }
-                            .padding()
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Color.purple.opacity(0.08))
-                            .cornerRadius(14)
-                        }
-
-                        if let aiError = aiError {
-                            Text(aiError)
-                                .font(.caption)
-                                .foregroundColor(.red)
-                        }
-                    }
-                    .padding(.horizontal)
-                }
-
-                if isFlipped {
-                    VStack(spacing: 8) {
-                        Text("Bạn nhớ từ này mức nào?")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        HStack(spacing: 8) {
-                            ForEach(SRSGrade.allCases, id: \.rawValue) { grade in
-                                Button {
-                                    gradeAndNext(word: word, grade: grade)
-                                } label: {
-                                    VStack(spacing: 2) {
-                                        Text(grade.title)
-                                            .font(.subheadline.weight(.bold))
-                                        Text(grade.hint)
-                                            .font(.caption2)
-                                    }
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 10)
-                                    .background(gradeColor(grade).opacity(0.15))
-                                    .foregroundColor(gradeColor(grade))
-                                    .cornerRadius(12)
-                                }
-                            }
-                        }
-                    }
-                    .padding(.horizontal)
-                    .padding(.bottom, 8)
-                } else {
-                    Button {
-                        withAnimation(.spring()) {
-                            isFlipped = true
-                        }
-                    } label: {
-                        Text("Lật xem nghĩa & ví dụ")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .padding(.horizontal)
-                    .padding(.bottom, 8)
-                }
+                studyContent(for: word)
             } else if hasLoadedDeck {
                 completedView
             } else {
@@ -508,18 +421,118 @@ struct FlashcardStudyView: View {
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear {
-            guard !hasLoadedDeck else { return }
-            hasLoadedDeck = true
-            let base = shuffleOnStart ? words.shuffled() : words
-            if let limit = maxCount {
-                studyDeck = Array(base.prefix(limit))
-            } else {
-                studyDeck = base
+        .onAppear(perform: initializeDeckIfNeeded)
+    }
+
+    private func initializeDeckIfNeeded() {
+        guard !hasLoadedDeck else { return }
+        hasLoadedDeck = true
+        let base = shuffleOnStart ? words.shuffled() : words
+        if let limit = maxCount {
+            studyDeck = Array(base.prefix(limit))
+        } else {
+            studyDeck = base
+        }
+        if let word = studyDeck.first {
+            speechService.speak(word.english, accent: appVM.settings.voiceAccent, rate: appVM.settings.speechRate)
+        }
+    }
+
+    private func studyContent(for word: VocabWord) -> some View {
+        VStack(spacing: 16) {
+            HStack {
+                Text("Thẻ \(currentIndex + 1) / \(studyDeck.count)")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundColor(.secondary)
+                Spacer()
+                Button {
+                    appVM.toggleFavorite(word.id)
+                } label: {
+                    Image(systemName: appVM.favoriteWordIds.contains(word.id) ? "star.fill" : "star")
+                        .foregroundColor(.orange)
+                        .font(.title3)
+                }
             }
-            if let word = studyDeck.first {
-                speechService.speak(word.english, accent: appVM.settings.voiceAccent, rate: appVM.settings.speechRate)
+            .padding(.horizontal)
+
+            ProgressView(value: Double(currentIndex + 1), total: Double(max(1, studyDeck.count)))
+                .tint(.indigo)
+                .padding(.horizontal)
+
+            ScrollView {
+                VStack(spacing: 16) {
+                    flashcardCard(for: word)
+
+                    if let aiExplanation = aiExplanation {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Label("Giải thích từ Gemini AI", systemImage: "sparkles")
+                                .font(.subheadline.weight(.bold))
+                                .foregroundColor(.purple)
+                            Text(aiExplanation)
+                                .font(.subheadline)
+                        }
+                        .padding()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.purple.opacity(0.08))
+                        .cornerRadius(14)
+                    }
+
+                    if let aiError = aiError {
+                        Text(aiError)
+                            .font(.caption)
+                            .foregroundColor(.red)
+                    }
+                }
+                .padding(.horizontal)
             }
+
+            bottomControls(for: word)
+        }
+    }
+
+    @ViewBuilder
+    private func bottomControls(for word: VocabWord) -> some View {
+        if isFlipped {
+            VStack(spacing: 8) {
+                Text("Bạn nhớ từ này mức nào?")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                HStack(spacing: 8) {
+                    ForEach(SRSGrade.allCases, id: \.rawValue) { grade in
+                        Button {
+                            gradeAndNext(word: word, grade: grade)
+                        } label: {
+                            VStack(spacing: 2) {
+                                Text(grade.title)
+                                    .font(.subheadline.weight(.bold))
+                                Text(grade.hint)
+                                    .font(.caption2)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(gradeColor(grade).opacity(0.15))
+                            .foregroundColor(gradeColor(grade))
+                            .cornerRadius(12)
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal)
+            .padding(.bottom, 8)
+        } else {
+            Button {
+                withAnimation(.spring()) {
+                    isFlipped = true
+                }
+            } label: {
+                Text("Lật xem nghĩa & ví dụ")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 14)
+            }
+            .buttonStyle(.borderedProminent)
+            .padding(.horizontal)
+            .padding(.bottom, 8)
         }
     }
 
